@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: key-broker-policy
+data:
+  policy.yaml: |
+{{ .Values.broker.policy | indent 4 }}

@@ -1,0 +1,80 @@
+= Module 2: Mint a broker key
+
+In this module you mint a broker key for an agent. The token you get back
+*is the caller's API key now* — scoped, signed, and five minutes from
+death. It is shown exactly once; the broker stores the record, not the
+token.
+
+== Step 1: Mint a five-minute key for agent-1
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/keys \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_id":"agent-1","scopes":["models:invoke"],"ttl_seconds":300}' | jq .
+----
+
+Save the token before it scrolls away:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+TOKEN=$(curl -s http://key-broker.{project_name}.svc:8080/api/v1/keys \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_id":"agent-1b","scopes":["models:invoke"],"ttl_seconds":300}' \
+  | jq -r .token) && echo "token captured, ${#TOKEN} chars"
+----
+
+Look at what came back:
+
+* a `token` shaped `id.body.signature` — the passport shape: the payload
+  and its HMAC signature travel *inside* the token, so verification needs
+  no external call;
+* a `key` record with `iat` and `exp` — **the expiry is recorded at mint,
+  enforced at verify time, every time**;
+* the token is displayed this once and never again. If you lose it, you
+  mint another; the broker never hands it back.
+
+== Step 2: Read the failure table this answers
+
+The quickstart's README opens with the failures that were *measured* on
+the source lab, and the broker's answer to each:
+
+[cols="1,1"]
+|===
+|The failure we measured |The broker's answer
+
+|`expiresAt` not recorded at mint; the stack goes dark on an unknown date
+|broker keys carry a minted TTL, enforced at verify time, every time
+
+|no list endpoint; deletes return ambiguous 404s
+|every key has a record from birth; revocation is explicit and journaled
+
+|a standing shared key — "a shared password with better logging"
+|keys are scoped and per-agent; leaking one leaks one agent's scope, briefly
+
+|rotation is a client release event
+|`POST /rotate` swaps the upstream credential; no client notices
+
+|quota per subscription, never per key
+|`/api/v1/usage` attributes every request to its broker key
+
+|keys leak into argv and shell history
+|the real key exists only inside the broker; callers hold hour-long tokens
+|===
+
+== Step 3: Watch the mint land in the journal
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/journal | jq '.[-3:]'
+----
+
+Every mint is journaled: key id, agent, scopes, expiry. No token, no
+credential — the journal cannot leak what it audits.
+
+== Key takeaway
+
+*A broker key is a credential with a birth certificate.* Scope, owner, and
+expiry are recorded at mint and travel inside the signed token. Compare
+that with the measured status quo: an unknown expiry date, no list
+endpoint, and one shared key standing indefinitely.

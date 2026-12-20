@@ -1,0 +1,14 @@
+{{- if .Values.route.enabled }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: key-broker
+spec:
+  to:
+    kind: Service
+    name: key-broker
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+{{- end }}

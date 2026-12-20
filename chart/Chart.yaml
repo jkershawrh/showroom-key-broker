@@ -1,0 +1,10 @@
+apiVersion: v2
+name: key-broker
+description: >
+  A key broker: API keys with a lifecycle, backed by one secret nobody
+  holds. Callers receive scoped, short-TTL, signed broker keys; the real
+  upstream credential exists only inside the broker and is injected at the
+  seam.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

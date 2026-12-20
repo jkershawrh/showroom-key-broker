@@ -1,0 +1,23 @@
+{{- if .Values.testBrokerAccess.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "{{ .Release.Name }}-broker-access-test"
+  annotations:
+    "helm.sh/hook": test
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: probe
+          image: curlimages/curl:8.11.0
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              BROKER=http://key-broker:{{ .Values.service.port }}/healthz
+              curl -s --fail-with-body "$BROKER"
+              echo "broker OK"
+{{- end }}

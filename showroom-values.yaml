@@ -1,0 +1,18 @@
+# Showroom deploy values: the broker in front of the in-cluster MaaS
+# gateway. BROKER_SIGNING_KEY and the upstream credential are supplied at
+# deploy time into Secrets (Module 1, steps 2-3); this file names Secret
+# references and env vars only — no credential appears here.
+
+signingSecret: key-broker-signing
+
+upstream:
+  # The lab's in-cluster MaaS gateway; the same standing shared key that
+  # motivated this component now lives only inside the broker.
+  url: https://maas-default-gateway-data-science-gateway-class.openshift-ingress.svc.cluster.local
+  secret: maas-api-key
+  secretKey: MAAS_API_KEY
+  pathMode: gateway
+
+route:
+  # Admin surface stays off the edge in the lab (see Module 1).
+  enabled: false

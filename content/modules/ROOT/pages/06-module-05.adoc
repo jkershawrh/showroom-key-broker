@@ -1,0 +1,63 @@
+= Module 5: Attribution, and what this lab does not claim
+
+The upstream meters quota per subscription — never per key. Because the
+broker sits in the request path, it can attribute every request to the
+broker key that made it. In this module you read that accounting, then the
+part most demos omit: the honest limits.
+
+== Step 1: Read per-key usage
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/usage | jq .
+----
+
+Each row names the key id, its agent, its scopes, its request count, and
+its revoked/expired state. This is the per-key attribution the upstream
+never provided — captured at the seam, where every request already passes.
+
+== Step 2: Read the journal end to end
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/journal | jq 'length, .[0], .[-1]'
+----
+
+Mints, uses, failures, revocations, rotations — one JSONL trail. Grep it
+for anything that looks like a credential:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/journal | grep -c 'sk-' || echo "no credentials in the journal"
+----
+
+You will find none: rotated keys appear only as 12-hex fingerprints. The
+journal cannot leak what it audits.
+
+== Step 3: Read what this lab does not claim
+
+The quickstart's README and its live validation record three limits,
+stated rather than hidden:
+
+* **The admin surface is unauthenticated.** Mint, revoke, and rotate have
+  no authentication of their own in this quickstart. Gate them at your
+  ingress — an OAuth proxy, a NetworkPolicy — before any real deployment.
+  The contract marks them as the trust boundary.
+* **The broker is a single point of trust.** It holds the real key; its
+  compromise is total until the key rotates. That is the trade: N clients
+  holding a long-lived key became one holder, rotatable in seconds.
+* **Broker keys are bearer tokens.** Possession is authorization until
+  bound to a channel. And the HMAC is symmetric: anyone holding the
+  signing key can mint — so the signing key's Secret is crown jewels.
+
+The live validation adds two more: revocation state is process-local
+(single replica), and the hot-path overhead baseline has not been
+measured yet.
+
+== Key takeaway
+
+*Attribution is a property of the seam, and so is honesty.* The same
+position that lets the broker count per-key usage makes its limits
+structural and visible: one trust holder, one unauthenticated admin
+surface, bearer tokens, symmetric signing. The pattern's value is real —
+and so are its edges.

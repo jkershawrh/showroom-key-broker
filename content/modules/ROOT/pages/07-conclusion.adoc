@@ -1,0 +1,48 @@
+= Conclusion
+
+You deployed and exercised a key broker in front of a real model gateway.
+What you proved:
+
+. *The trust shape is inverted.* Callers hold scoped, short-TTL, signed
+   broker keys; the real credential exists only inside the broker and is
+   injected at the seam.
+. *The measured failures are answered.* Minted TTLs enforced at verify
+   time; every key has a record from birth; no standing shared key;
+   rotation with zero client-side events; per-key attribution via
+   `/api/v1/usage`.
+. *The lifecycle is real.* Rotation is one journaled request (fingerprints,
+   never keys); revocation is instant and mid-life; expiry is arithmetic.
+. *The journal cannot leak what it audits.* It records ids, scopes, and
+   12-hex fingerprints — never a token or a credential.
+
+== What this does not claim
+
+* The mint/rotate surface is **unauthenticated** in this quickstart. Gate
+  it at your ingress (OAuth proxy, NetworkPolicy) before any real
+  deployment — the contract marks it as the trust boundary.
+* The broker is a **single point of trust**: it holds the real key, and its
+  compromise is total until the key rotates. That is the trade — N holders
+  of a long-lived key became one rotatable holder.
+* Broker keys are **bearer tokens**, and the HMAC is symmetric: whoever
+  holds the signing key can mint.
+* Revocation state is process-local (single replica), and the hot-path
+  overhead baseline is not yet measured.
+
+== Where the evidence lives
+
+* https://github.com/jkershawrh/key-broker-quickstart[The quickstart] —
+  source, validation matrix, and claim registry.
+* The live lifecycle validation in front of the real MaaS gateway is in
+  its `docs/evidence/2026-12-19-live-lifecycle.md`. The motivation of
+  record — an exposed API key in the RHDP GCP incident — is documented
+  there too.
+
+== Next steps
+
+* Put a real ingress gate in front of `/api/v1/keys`, `/api/v1/revoke`,
+  and `/api/v1/rotate` before pointing production traffic at the broker.
+* Run the two-key rotation (mint a new upstream key, rotate to it, retire
+  the old) as an operational runbook drill.
+* Use the per-key usage rows to answer the question this pattern exists
+  for: *who is actually spending your upstream quota, and can you cut any
+  one of them off in seconds?*

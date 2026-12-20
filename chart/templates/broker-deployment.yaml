@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: key-broker
+  labels:
+    app: key-broker
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: key-broker
+  template:
+    metadata:
+      labels:
+        app: key-broker
+    spec:
+      containers:
+        - name: broker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.service.port }}
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: BROKER_LISTEN
+              value: "0.0.0.0:{{ .Values.service.port }}"
+            - name: BROKER_UPSTREAM_URL
+              value: {{ .Values.upstream.url | quote }}
+            - name: BROKER_PATH_MODE
+              value: {{ .Values.upstream.pathMode | quote }}
+            - name: BROKER_UPSTREAM_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.upstream.secret }}
+                  key: {{ .Values.upstream.secretKey }}
+            - name: BROKER_CONFIG
+              value: /etc/key-broker/policy.yaml
+            - name: SSL_CERT_FILE
+              value: /etc/praxis-ca/service-ca.crt
+          envFrom:
+            - secretRef:
+                name: {{ .Values.signingSecret }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/key-broker
+              readOnly: true
+            - name: service-ca
+              mountPath: /etc/praxis-ca
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: key-broker-policy
+        - name: service-ca
+          configMap:
+            name: openshift-service-ca.crt

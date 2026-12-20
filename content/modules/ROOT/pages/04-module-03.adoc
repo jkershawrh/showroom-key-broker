@@ -1,0 +1,67 @@
+= Module 3: Call through the seam
+
+In this module you call the model gateway *through* the broker. The
+upstream sees the real credential; your terminal holds only a five-minute
+token. Then you prove the shared-key exposure is closed: no broker key, no
+service.
+
+== Step 1: Call the model with your broker key
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"{maas_model}","max_tokens":16,
+       "messages":[{"role":"user","content":"What is the capital of Portugal?"}]}' | jq .
+----
+
+The model answered. Now look at what each side saw:
+
+* the *upstream* saw `Authorization: Bearer <the real key>` — injected at
+  the seam, inside the broker;
+* *your terminal* saw only `$TOKEN` — a scoped, five-minute broker key;
+* the real credential crossed zero client boundaries.
+
+== Step 2: No broker key — no service
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"{maas_model}","max_tokens":8,
+       "messages":[{"role":"user","content":"hello"}]}'
+----
+
+`401 missing broker key`. Before the broker, this same gateway was behind a
+standing shared key: anyone who had the key — or had copied it out of a
+shell history — had the service. The shared-key exposure is closed: there
+is no long-lived credential for a caller to leak.
+
+== Step 3: The wrong scope is refused
+
+Mint a key scoped only to read telemetry, then try to invoke a model with
+it:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+T2=$(curl -s http://key-broker.{project_name}.svc:8080/api/v1/keys \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_id":"agent-2","scopes":["telemetry:read"],"ttl_seconds":300}' \
+  | jq -r .token)
+curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+  -H "Authorization: Bearer $T2" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"{maas_model}","max_tokens":8,
+       "messages":[{"role":"user","content":"hello"}]}'
+----
+
+`401 scope`. Leaking this key leaks one agent's read access, briefly — not
+the whole gateway.
+
+== Key takeaway
+
+*The seam is the whole trick.* Verification (signature, expiry,
+revocation, scope) happens inside the broker; credential injection happens
+inside the broker; the caller's possession — a five-minute, single-scope
+token — is the only thing that can leak.

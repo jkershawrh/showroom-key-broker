@@ -1,0 +1,95 @@
+= Module 4: Rotate and revoke, mid-flight
+
+In this module you rotate the upstream credential while calls are in
+flight, revoke a key mid-life, and watch expiry land. Each operation is
+one request against the broker — and *zero* client-side events.
+
+== Step 1: Rotate the upstream credential
+
+Swap the real credential the broker holds. In this exercise you rotate to
+the same value (a two-key rotation against a live tenant is an operational
+runbook step, deliberately not exercised here):
+
+[source,bash,role="execute"]
+----
+read -rs NEWKEY
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/rotate \
+  -H 'Content-Type: application/json' \
+  -d "{\"upstream_key\":\"$NEWKEY\"}" | jq .
+unset NEWKEY
+----
+
+(Enter the same MaaS key when prompted.) The response carries
+`{"rotated": true, "old_fingerprint": "…"}` — a 12-hex SHA-256 fingerprint
+of the old credential, never the credential.
+
+== Step 2: The same broker key still works
+
+Call the model again with `$TOKEN` from Module 2:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"{maas_model}","max_tokens":16,
+       "messages":[{"role":"user","content":"What is the capital of Spain?"}]}' | jq .
+----
+
+The upstream answered with the *new* credential; your broker key never
+changed. Rotation stopped being a client release event — it is one request
+against the broker, journaled under both fingerprints.
+
+Confirm the fingerprints in the journal:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/journal | jq '[.[] | select(.event=="upstream_rotated")]'
+----
+
+== Step 3: Revoke mid-life
+
+Your key from Module 2 has minutes left on its TTL. Revoke it now, before
+expiry — the incident response a 90-day cap pretends to provide:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+KID=$(curl -s http://key-broker.{project_name}.svc:8080/api/v1/usage | jq -r '.[] | select(.agent=="agent-1") | .key_id')
+curl -s http://key-broker.{project_name}.svc:8080/api/v1/revoke \
+  -H 'Content-Type: application/json' \
+  -d "{\"key_id\":\"$KID\"}" | jq .
+curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"{maas_model}","max_tokens":8,
+       "messages":[{"role":"user","content":"hello"}]}'
+----
+
+`{"revoked": true}`, then `401 revoked` — instantly, mid-life.
+
+== Step 4: Let a TTL die on schedule
+
+Mint a three-second key and wait past it:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+T3=$(curl -s http://key-broker.{project_name}.svc:8080/api/v1/keys \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_id":"agent-3","scopes":["models:invoke"],"ttl_seconds":3}' | jq -r .token)
+sleep 5
+curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+  -H "Authorization: Bearer $T3" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"{maas_model}","max_tokens":8,
+       "messages":[{"role":"user","content":"hello"}]}'
+----
+
+`401 expired`. The TTL is enforced at verify time — every time — not hoped
+for at a date nobody recorded.
+
+== Key takeaway
+
+*The lifecycle is real because it is enforced at the seam.* Rotation is
+one journaled request with no client event; revocation is instant and
+mid-life; expiry is arithmetic, checked on every call. The old world
+offered none of the three — only a 90-day cap nobody could verify.

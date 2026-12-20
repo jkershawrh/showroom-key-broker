@@ -1,0 +1,54 @@
+= Callers hold five-minute tokens, not your API key
+
+Welcome to the key broker hands-on lab.
+
+Every measured API-key failure from the source lab — expiry dates nobody
+wrote down, no list endpoint, a standing shared key, rotation as a client
+release event, quota with no per-key attribution — fixed by one inversion
+of the trust shape: **callers stop holding the real credential**. A broker
+sits in front of the upstream; callers hold short-lived, scoped, signed
+*broker keys*; the real key exists only inside the broker.
+
+== What you will learn
+
+In this lab you will:
+
+* Deploy the key broker on Red Hat OpenShift, in front of a MaaS model
+  gateway
+* Mint a broker key — scoped, short-TTL, shown exactly once — and see the
+  measured-failures table it answers
+* Prove the seam: the upstream sees the real credential, the caller holds a
+  five-minute token, and a missing key means `401`
+* Rotate the upstream credential and revoke a key mid-flight — with zero
+  client-side events
+* Read per-key usage attribution, and the lab's honest limits
+
+== Prerequisites
+
+* A provisioned Red Hat OpenShift cluster (via demo.redhat.com)
+* A web browser
+* Terminal access (provided in the right panel)
+
+== Time estimate
+
+This lab takes approximately 45–60 minutes to complete.
+
+== How it works
+
+```
+mint    ──▶ a broker key: scoped, short-TTL, signed — it IS the caller's API key
+use     ──▶ broker verifies (scope/expiry/revocation), injects the REAL key, forwards
+revoke  ──▶ instant, mid-life — the incident response a 90-day cap pretends to be
+rotate  ──▶ one Secret change inside the broker; zero client-side rotation events
+```
+
+The upstream credential never appears in a response, a log line, or the
+journal — the journal records 12-hex fingerprints of rotated keys, never
+the keys themselves.
+
+This lab is the showroom form of the
+https://github.com/jkershawrh/key-broker-quickstart[key-broker quickstart],
+whose motivation of record is a recent RHDP GCP incident involving an
+exposed API key: the broker is the mitigation class for exactly that
+failure. Its lifecycle claims are backed by a live validation in front of
+the real MaaS gateway (`docs/evidence/2026-12-19-live-lifecycle.md`).
