@@ -58,7 +58,7 @@ KID=$(curl -s http://key-broker.{project_name}.svc:8080/api/v1/usage | jq -r '.[
 curl -s http://key-broker.{project_name}.svc:8080/api/v1/revoke \
   -H 'Content-Type: application/json' \
   -d "{\"key_id\":\"$KID\"}" | jq .
-curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+curl -s -w '\n%\{http_code\}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"model":"{maas_model}","max_tokens":8,
@@ -77,7 +77,7 @@ T3=$(curl -s http://key-broker.{project_name}.svc:8080/api/v1/keys \
   -H 'Content-Type: application/json' \
   -d '{"agent_id":"agent-3","scopes":["models:invoke"],"ttl_seconds":3}' | jq -r .token)
 sleep 5
-curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+curl -s -w '\n%\{http_code\}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
   -H "Authorization: Bearer $T3" \
   -H 'Content-Type: application/json' \
   -d '{"model":"{maas_model}","max_tokens":8,

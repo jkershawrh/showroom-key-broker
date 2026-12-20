@@ -27,7 +27,7 @@ The model answered. Now look at what each side saw:
 
 [source,bash,role="execute",subs="attributes+"]
 ----
-curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+curl -s -w '\n%\{http_code\}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"{maas_model}","max_tokens":8,
        "messages":[{"role":"user","content":"hello"}]}'
@@ -49,7 +49,7 @@ T2=$(curl -s http://key-broker.{project_name}.svc:8080/api/v1/keys \
   -H 'Content-Type: application/json' \
   -d '{"agent_id":"agent-2","scopes":["telemetry:read"],"ttl_seconds":300}' \
   | jq -r .token)
-curl -s -w '\n%{http_code}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
+curl -s -w '\n%\{http_code\}\n' http://key-broker.{project_name}.svc:8080/v1/chat/completions \
   -H "Authorization: Bearer $T2" \
   -H 'Content-Type: application/json' \
   -d '{"model":"{maas_model}","max_tokens":8,
